@@ -49,12 +49,19 @@ export default class Vimium extends Plugin {
 			return;
 		}
 		this.registeredWindows.add(win);
-		this.registerDomEvent(win, "keydown", this.handleKeydown);
+		this.registerDomEvent(win, "keydown", (event: KeyboardEvent) => this.handleKeydown(event, win));
 		this.registerDomEvent(win, "mousedown", this.handleMousedown);
 	}
 
-	handleKeydown = (event: KeyboardEvent) => {
+	handleKeydown = (event: KeyboardEvent, win: Window) => {
 		if (!this.showMarkers) {
+			return;
+		}
+
+		// Obsidian forwards keyboard events from popout windows to the main window,
+		// so one keypress can reach several windows' listeners. Only the listener of
+		// the window that owns the current marker session may handle it.
+		if (win !== this.activeDoc?.defaultView) {
 			return;
 		}
 
