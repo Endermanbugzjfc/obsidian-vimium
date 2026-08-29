@@ -10,6 +10,7 @@ export default class Vimium extends Plugin {
 	markers: MarkerData[] = [];
 	containerEl: HTMLElement;
 	activeDoc: Document;
+	registeredWindows = new WeakSet<Window>();
 	input = "";
 
 	async onload() {
@@ -28,12 +29,9 @@ export default class Vimium extends Plugin {
 			}
 		});
 
-		// Register input handlers on the main window and on every popout window so
-		// that markers respond in whichever window currently has focus.
-		this.registerWindowEvents(window);
-		this.registerEvent(this.app.workspace.on("window-open", (_workspaceWindow, win) => {
-			this.registerWindowEvents(win);
-		}));
+		// Handle input in the main window; popout windows are registered lazily when
+		// markers are first shown in them (see createMarkers / ensureWindowRegistered).
+		this.ensureWindowRegistered(window);
 
 		this.registerEvent(this.app.workspace.on("resize", () => {
 			if (this.showMarkers) {
@@ -44,13 +42,25 @@ export default class Vimium extends Plugin {
 		this.addSettingTab(new VimiumSettingTab(this.app, this));
 	}
 
-	registerWindowEvents(win: Window) {
+	// Attach input handlers to a window once, so markers respond in whichever window
+	// currently has focus (primary or popout).
+	ensureWindowRegistered(win: Window | null) {
+		if (!win || this.registeredWindows.has(win)) {
+			return;
+		}
+		this.registeredWindows.add(win);
 		this.registerDomEvent(win, "keydown", this.handleKeydown);
 		this.registerDomEvent(win, "mousedown", this.handleMousedown);
 	}
 
 	handleKeydown = (event: KeyboardEvent) => {
 		if (!this.showMarkers) {
+			return;
+		}
+
+		// Ignore modifier combinations (e.g. the Alt+F hotkey that opens the markers)
+		// so the trigger keystroke isn't captured as marker input.
+		if (event.altKey || event.ctrlKey || event.metaKey) {
 			return;
 		}
 
@@ -100,6 +110,7 @@ export default class Vimium extends Plugin {
 		// Operate on the currently focused window (primary or popout)
 		const doc = activeDocument;
 		this.activeDoc = doc;
+		this.ensureWindowRegistered(doc.defaultView);
 
 		// Select clickable elements
 		const clickableElements = doc.querySelectorAll(this.settings.clickableCssSelector);
