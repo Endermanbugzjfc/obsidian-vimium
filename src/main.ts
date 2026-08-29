@@ -9,6 +9,7 @@ export default class Vimium extends Plugin {
 	showMarkers = false;
 	markers: MarkerData[] = [];
 	containerEl: HTMLElement;
+	activeDoc: Document;
 	input = "";
 
 	async onload() {
@@ -27,52 +28,12 @@ export default class Vimium extends Plugin {
 			}
 		});
 
-		this.registerDomEvent(document, "keydown", (event: KeyboardEvent) => {
-			if (!this.showMarkers) {
-				return;
-			}
-
-			if (this.input !== "" && event.key === "Backspace") {
-				this.input = this.input.slice(0, -1);
-				this.updateMarkers();
-			} else if (event.key === "Backspace" || event.key === "Escape") {
-				this.showMarkers = false;
-				this.input = "";
-				this.destroyMarkers();
-			} else if (event.key.length === 1 && event.key.match(/[a-zA-Z]/)) {
-				this.input += event.key.toLowerCase();
-
-				const result = findMarkerMatch(this.input, this.markers);
-				if (result) {
-					// Interact with element
-					const clickableEl = result.parentEl;
-					if (clickableEl.getAttribute('contenteditable') === 'true') {
-						clickableEl.focus();
-					} else {
-						clickableEl.click();
-					}
-
-					// Reset
-					this.showMarkers = false;
-					this.destroyMarkers();
-					this.input = "";
-				} else {
-					this.updateMarkers();
-				}
-			}
-
-			event.preventDefault();
-		});
-
-		this.registerDomEvent(document, "mousedown", () => {
-			if (!this.showMarkers) {
-				return;
-			}
-
-			this.showMarkers = false;
-			this.input = "";
-			this.destroyMarkers();
-		});
+		// Register input handlers on the main window and on every popout window so
+		// that markers respond in whichever window currently has focus.
+		this.registerWindowEvents(window);
+		this.registerEvent(this.app.workspace.on("window-open", (_workspaceWindow, win) => {
+			this.registerWindowEvents(win);
+		}));
 
 		this.registerEvent(this.app.workspace.on("resize", () => {
 			if (this.showMarkers) {
@@ -83,17 +44,71 @@ export default class Vimium extends Plugin {
 		this.addSettingTab(new VimiumSettingTab(this.app, this));
 	}
 
+	registerWindowEvents(win: Window) {
+		this.registerDomEvent(win, "keydown", this.handleKeydown);
+		this.registerDomEvent(win, "mousedown", this.handleMousedown);
+	}
+
+	handleKeydown = (event: KeyboardEvent) => {
+		if (!this.showMarkers) {
+			return;
+		}
+
+		if (this.input !== "" && event.key === "Backspace") {
+			this.input = this.input.slice(0, -1);
+			this.updateMarkers();
+		} else if (event.key === "Backspace" || event.key === "Escape") {
+			this.showMarkers = false;
+			this.input = "";
+			this.destroyMarkers();
+		} else if (event.key.length === 1 && event.key.match(/[a-zA-Z]/)) {
+			this.input += event.key.toLowerCase();
+
+			const result = findMarkerMatch(this.input, this.markers);
+			if (result) {
+				// Interact with element
+				const clickableEl = result.parentEl;
+				if (clickableEl.getAttribute('contenteditable') === 'true') {
+					clickableEl.focus();
+				} else {
+					clickableEl.click();
+				}
+
+				// Reset
+				this.showMarkers = false;
+				this.destroyMarkers();
+				this.input = "";
+			} else {
+				this.updateMarkers();
+			}
+		}
+
+		event.preventDefault();
+	};
+
+	handleMousedown = () => {
+		if (!this.showMarkers) {
+			return;
+		}
+
+		this.showMarkers = false;
+		this.input = "";
+		this.destroyMarkers();
+	};
+
 	createMarkers() {
+		// Operate on the currently focused window (primary or popout)
+		const doc = activeDocument;
+		this.activeDoc = doc;
+
 		// Select clickable elements
-		const clickableElements = document.querySelectorAll(this.settings.clickableCssSelector);
+		const clickableElements = doc.querySelectorAll(this.settings.clickableCssSelector);
 
 		// Create container
-		this.containerEl = createDiv();
+		this.containerEl = doc.body.createDiv();
 		this.containerEl.addClass("vimium-container");
-		this.app.workspace.containerEl.appendChild(this.containerEl);
-		const containerInnerEl = createDiv();
+		const containerInnerEl = this.containerEl.createDiv();
 		containerInnerEl.addClass("vimium-container-inner");
-		this.containerEl.appendChild(containerInnerEl);
 		this.containerEl.setCssProps({
 			"--marker-size": `${this.settings.markerSize}px`,
 		});

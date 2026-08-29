@@ -2,12 +2,11 @@ import { MarkerData } from "./types";
 
 export function createMarkerText(text: string, markerEl: HTMLElement, input = "") {
 	Array.from(text).forEach((char, index) => {
-		const charEl = createSpan();
+		const charEl = markerEl.createSpan();
 		charEl.setText(char.toUpperCase());
 		if (input.length >= index && char === input[index]) {
 			charEl.addClass("vimium-marker-char-match");
 		}
-		markerEl.appendChild(charEl);
 	});
 }
 
@@ -18,8 +17,8 @@ export function updateMarkerText(marker: MarkerData, input = "") {
 	createMarkerText(marker.text, marker.el, input);
 }
 
-export function createMarkerEl(text: string, input: string, x: number, y: number): HTMLElement {
-	const markerEl = createSpan()
+export function createMarkerEl(doc: Document, text: string, input: string, x: number, y: number): HTMLElement {
+	const markerEl = doc.createElement("span");
 	markerEl.addClass("vimium-marker");
 	markerEl.setCssProps({
 		"--top": `${y}px`, 
@@ -37,7 +36,7 @@ export function createMarker(text: string, parentEl: HTMLElement, input = ""): M
 	}
 
 	const data: MarkerData = {
-		el: createMarkerEl(text, input, rect.left, rect.top),
+		el: createMarkerEl(parentEl.ownerDocument, text, input, rect.left, rect.top),
 		parentEl,
 		text
 	};
